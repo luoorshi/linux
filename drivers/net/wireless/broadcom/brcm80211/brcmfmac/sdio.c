@@ -872,8 +872,7 @@ static int brcmf_sdio_htclk(struct brcmf_sdio *bus, bool on, bool pendok)
 				brcmf_err("HT force request error: %d\n", err);
 				return -EBADE;
 			}
-			timeout = jiffies +
-				  msecs_to_jiffies(PMU_MAX_TRANSITION_DLY / 1000);
+			timeout = jiffies + msecs_to_jiffies(2500);
 			while (!SBSDIO_CLKAV(clkctl, bus->alp_only)) {
 				clkctl = brcmf_sdiod_readb(bus->sdiodev,
 							   SBSDIO_FUNC1_CHIPCLKCSR,
@@ -4254,8 +4253,10 @@ static void brcmf_sdio_firmware_callback(struct device *dev, int err,
 
 	brcmf_dbg(TRACE, "Enter: dev=%s, err=%d\n", dev_name(dev), err);
 
-	if (err)
+	if (err) {
+		brcmf_err("firmware_callback: firmware request failed: %d\n", err);
 		goto fail;
+	}
 
 	code = fwreq->items[BRCMF_SDIO_FW_CODE].binary;
 	nvram = fwreq->items[BRCMF_SDIO_FW_NVRAM].nv_data.data;
@@ -4280,8 +4281,11 @@ static void brcmf_sdio_firmware_callback(struct device *dev, int err,
 
 	/* Make sure backplane clock is on, needed to generate F2 interrupt */
 	brcmf_sdio_clkctl(bus, CLK_AVAIL, false);
-	if (bus->clkstate != CLK_AVAIL)
+	if (bus->clkstate != CLK_AVAIL) {
+		brcmf_err("firmware_callback: HT clock not available (clkstate=%d)\n",
+			  bus->clkstate);
 		goto release;
+	}
 
 	/* Force clocks on backplane to be sure F2 interrupt propagates */
 	saveclk = brcmf_sdiod_readb(sdiod, SBSDIO_FUNC1_CHIPCLKCSR, &err);
@@ -4389,6 +4393,7 @@ static void brcmf_sdio_firmware_callback(struct device *dev, int err,
 			break;
 		}
 	} else {
+		brcmf_err("firmware_callback: enable F2 failed: %d\n", err);
 		/* Disable F2 again */
 		sdio_disable_func(sdiod->func2);
 		goto checkdied;
