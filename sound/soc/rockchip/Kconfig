@@ -93,4 +93,15 @@ config SND_SOC_RK3399_GRU_SOUND
 	  Say Y or M here if you want to add support multiple codecs for SoC
 	  audio on Rockchip RK3399 GRU boards.
 
+config SND_SOC_X809_RT5651
+	tristate "ASoC support for X809 RK3399 boards using RT5651"
+	depends on I2C && GPIOLIB
+	select SND_SOC_ROCKCHIP_I2S
+	select SND_SOC_RT5651
+	select SND_SIMPLE_CARD
+	help
+	  Enable the hidden RT5651 codec driver for the X809 MAIN V1R3
+	  RK3399 board. This option is default n. Enable it from
+	  quark-luoorshi-rk3399_defconfig.
+
 endmenu

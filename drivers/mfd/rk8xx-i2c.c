@@ -133,12 +133,38 @@ static bool rk817_is_volatile_reg(struct device *dev, unsigned int reg)
 }
 
 
+static bool rk818_is_volatile_reg(struct device *dev, unsigned int reg)
+{
+	if (rk808_is_volatile_reg(dev, reg))
+		return true;
+
+	switch (reg) {
+	case RK818_SUP_STS_REG:
+	case RK818_USB_CTRL_REG:
+	case RK818_CHRG_CTRL_REG1:
+	case RK818_CHRG_CTRL_REG2:
+	case RK818_CHRG_CTRL_REG3:
+	case RK818_TS_CTRL_REG:
+	case RK818_ADC_CTRL_REG:
+	case RK818_GGSTS_REG:
+	case RK818_SOC_REG:
+	case RK818_MISC_MARK_REG:
+		return true;
+	}
+
+	/* 充电/电量计 ADC、库仑计窗口：0xb2..0xf1 */
+	if (reg >= 0xb2 && reg <= RK818_CALC_REST_REGL)
+		return true;
+
+	return false;
+}
+
 static const struct regmap_config rk818_regmap_config = {
 	.reg_bits = 8,
 	.val_bits = 8,
-	.max_register = RK818_USB_CTRL_REG,
+	.max_register = RK818_CALC_REST_REGL,
 	.cache_type = REGCACHE_MAPLE,
-	.volatile_reg = rk808_is_volatile_reg,
+	.volatile_reg = rk818_is_volatile_reg,
 };
 
 static const struct regmap_config rk801_regmap_config = {

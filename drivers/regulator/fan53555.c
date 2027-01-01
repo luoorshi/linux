@@ -10,6 +10,7 @@
 
 #include <linux/bitops.h>
 #include <linux/err.h>
+#include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -605,6 +606,34 @@ static int fan53555_device_setup(struct fan53555_device_info *di,
 	return ret;
 }
 
+/*
+ * vsel-gpios 选择芯片当前使用 VSEL0 还是 VSEL1 寄存器。
+ * fcs,suspend-voltage-selector = 1 表示休眠电压在 VSEL1，运行电压在 VSEL0，
+ * 此时要把脚拉到运行电平。板级 gpio-hog 可能已经占用该脚，此时保持 hog
+ * 电平即可，不能让 probe 失败。
+ */
+static int fan53555_setup_vsel_gpio(struct device *dev,
+				    struct fan53555_platform_data *pdata)
+{
+	struct gpio_desc *vsel;
+	int run_high;
+
+	vsel = devm_gpiod_get_optional(dev, "vsel", GPIOD_ASIS);
+	if (IS_ERR(vsel)) {
+		if (PTR_ERR(vsel) == -EBUSY) {
+			dev_info(dev, "vsel gpio already hogged, keep run level\n");
+			return 0;
+		}
+		return dev_err_probe(dev, PTR_ERR(vsel),
+				     "Failed to get vsel gpio\n");
+	}
+	if (!vsel)
+		return 0;
+
+	run_high = pdata->sleep_vsel_id == FAN53555_VSEL_ID_0;
+	return gpiod_direction_output(vsel, run_high);
+}
+
 static void fan53555_device_mode_map_setup(struct fan53555_device_info *di)
 {
 	switch (di->vendor) {
@@ -729,6 +758,11 @@ static int fan53555_regulator_probe(struct i2c_client *client)
 				     "Platform data not found!\n");
 
 	di->regulator = pdata->regulator;
+
+	ret = fan53555_setup_vsel_gpio(&client->dev, pdata);
+	if (ret)
+		return ret;
+
 	if (!dev_fwnode(&client->dev)) {
 		/* if no ramp constraint set, get the pdata ramp_delay */
 		if (!di->regulator->constraints.ramp_delay) {

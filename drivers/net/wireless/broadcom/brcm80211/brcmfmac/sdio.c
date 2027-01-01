@@ -858,6 +858,38 @@ static int brcmf_sdio_htclk(struct brcmf_sdio *bus, bool on, bool pendok)
 			brcmf_err("HT Avail request error: %d\n", err);
 			return -EBADE;
 		}
+		/*
+		 * BCM43455 / AP6255：固件刚起来时，只写 HT_AVAIL_REQ
+		 * 可能一直停在 ALP（clkctl 常见值 0x50）。ALP 已经可用
+		 * 说明芯片还活着，这时改用 FORCE_HT 再等一轮。
+		 */
+		if (!SBSDIO_CLKAV(clkctl, bus->alp_only) &&
+		    !bus->alp_only && SBSDIO_ALPAV(clkctl)) {
+			clkreq = SBSDIO_HT_AVAIL_REQ | SBSDIO_FORCE_HT;
+			brcmf_sdiod_writeb(bus->sdiodev, SBSDIO_FUNC1_CHIPCLKCSR,
+					   clkreq, &err);
+			if (err) {
+				brcmf_err("HT force request error: %d\n", err);
+				return -EBADE;
+			}
+			timeout = jiffies +
+				  msecs_to_jiffies(PMU_MAX_TRANSITION_DLY / 1000);
+			while (!SBSDIO_CLKAV(clkctl, bus->alp_only)) {
+				clkctl = brcmf_sdiod_readb(bus->sdiodev,
+							   SBSDIO_FUNC1_CHIPCLKCSR,
+							   &err);
+				if (err || time_after(jiffies, timeout))
+					break;
+				usleep_range(5000, 10000);
+			}
+			if (!err && SBSDIO_CLKAV(clkctl, bus->alp_only))
+				brcmf_err("HT clock came up after FORCE_HT, clkctl 0x%02x\n",
+					  clkctl);
+		}
+		if (err) {
+			brcmf_err("HT Avail request error: %d\n", err);
+			return -EBADE;
+		}
 		if (!SBSDIO_CLKAV(clkctl, bus->alp_only)) {
 			brcmf_err("HT Avail timeout (%d): clkctl 0x%02x\n",
 				  PMU_MAX_TRANSITION_DLY, clkctl);
@@ -4237,6 +4269,8 @@ static void brcmf_sdio_firmware_callback(struct device *dev, int err,
 	if (err)
 		goto fail;
 	bus->alp_only = false;
+	/* 固件刚解除 ARM reset，给 HT PLL 一点稳定时间再要时钟。 */
+	msleep(50);
 
 	/* Start the watchdog timer */
 	bus->sdcnt.tickcnt = 0;

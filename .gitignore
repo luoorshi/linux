@@ -198,3 +198,6 @@ sphinx_*/
 # RTL8723BU WiFi firmware shipped with rtl8xxxu
 !drivers/net/wireless/realtek/rtl8xxxu/firmware/rtl8723bu_nic.bin
 !drivers/net/wireless/realtek/rtl8xxxu/firmware/rtl8723b_fw.bin
+
+# AP6255 / BCM43455 firmware shipped for RK3399 X809
+!firmware/brcm/brcmfmac43455-sdio.bin
